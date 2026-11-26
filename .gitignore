@@ -1,0 +1,15 @@
+.vscode/
+.idea/
+
+.DS_Store
+
+/gitlet
+/gitlet.exe
+/bin/
+/dist/
+
+*.test
+/coverage.out
+/coverage.html
+
+.gitlet/
