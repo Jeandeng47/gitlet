@@ -92,7 +92,7 @@ func TestSaveAndLoadCommit(t *testing.T) {
 		},
 		Parent: "",
 	}
-	commitRef, err := saveCommit(dirPath, commit)
+	commitRef, err := saveCommit(tmpDir, commit)
 	if err != nil {
 		t.Fatalf("Save commit: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestSaveAndLoadCommit(t *testing.T) {
 		t.Errorf("commit id = %q, content hash = %q", commitRef, hexed)
 	}
 
-	restoredCommit, err := loadCommit(dirPath, commitRef)
+	restoredCommit, err := loadCommit(tmpDir, commitRef)
 	if err != nil {
 		t.Fatalf("Load commit: %v", err)
 	}

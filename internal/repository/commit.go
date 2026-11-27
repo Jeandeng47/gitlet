@@ -18,8 +18,7 @@ type Commit struct {
 	Parent    string            `json:"parent"`
 }
 
-// parameter path: root_dir/.gitlet/commits
-func saveCommit(path string, commit *Commit) (string, error) {
+func saveCommit(root string, commit *Commit) (string, error) {
 	if commit == nil {
 		return "", fmt.Errorf("Commit is nil")
 	}
@@ -31,7 +30,7 @@ func saveCommit(path string, commit *Commit) (string, error) {
 	hashed := sha1.Sum(encoded)
 	commitRef := hex.EncodeToString(hashed[:])
 
-	filePath := filepath.Join(path, commitRef)
+	filePath := filepath.Join(root, ".gitlet", "commits", commitRef)
 	err = os.WriteFile(filePath, encoded, 0644) // datafile not executable
 	if err != nil {
 		return "", fmt.Errorf("Failed to write commit file: %w", err)
@@ -39,9 +38,9 @@ func saveCommit(path string, commit *Commit) (string, error) {
 	return commitRef, nil
 }
 
-// parameter path: root_dir/.gitlet/commits
-func loadCommit(path string, commitRef string) (*Commit, error) {
-	filePath := filepath.Join(path, commitRef)
+
+func loadCommit(root string, commitRef string) (*Commit, error) {
+	filePath := filepath.Join(root, ".gitlet", "commits", commitRef)
 
 	data, err := os.ReadFile(filePath)
 	if err != nil {

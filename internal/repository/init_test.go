@@ -10,7 +10,7 @@ import (
 
 func TestInit(t *testing.T) {
 	root := t.TempDir()
-
+ 
 	if err := Init(root); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
@@ -33,7 +33,7 @@ func TestInit(t *testing.T) {
 	}
 
 	// check commits
-	commit, err := loadCommit(filepath.Join(gitDir, "commits"), string(ref))
+	commit, err := loadCommit(root, string(ref))
 	if err != nil {
 		t.Fatalf("load initial commit: %v", err)
 	}

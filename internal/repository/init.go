@@ -61,7 +61,7 @@ func Init(root string) error {
 		Files:     make(map[string]string),
 		Parent:    "",
 	}
-	commitRef, err := saveCommit(commitsDir, commit)
+	commitRef, err := saveCommit(root, commit)
 	if err != nil {
 		return fmt.Errorf("save initial commit: %w", err)
 	}
