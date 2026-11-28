@@ -47,7 +47,8 @@ func Init(root string) error {
 	// create .gitlet/commits and .gitlet/refs/heads
 	commitsDir := filepath.Join(gitDir, "commits")
 	headsDir := filepath.Join(gitDir, "refs", "heads")
-	for _, dir := range []string{commitsDir, headsDir} {
+	blobsDir := filepath.Join(gitDir, "blobs")
+	for _, dir := range []string{commitsDir, headsDir, blobsDir} {
 		if err := createDir(dir); err != nil {
 			return err
 		}
