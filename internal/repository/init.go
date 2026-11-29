@@ -78,5 +78,10 @@ func Init(root string) error {
 	if err := writeFile(headFile, []byte("master")); err != nil {
 		return err
 	}
+
+	// write changes to index file
+	if err := saveStage(root, newStage()); err != nil {
+		return err
+	}
 	return nil
 }
