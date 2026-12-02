@@ -12,9 +12,11 @@ import (
 // .gitlet/
 // ├── commits/
 // │   └── <init commit ID>  -> file
+// ├── blobs/
 // ├── refs/
 // │   └── heads/
 // │       └── master -> file
+// ├── index -> file
 // └── HEAD -> file
 
 func createDir(path string) error {
