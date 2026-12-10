@@ -22,7 +22,7 @@ func main() {
 	switch cmd {
 	case "init":
 		if len(args) != 1 {
-			fmt.Println("INIT: Incorrect operands.")
+			fmt.Println("Incorrect operands.")
 			return
 		}
 		if err := repository.Init(rootPath); err != nil {
@@ -31,7 +31,7 @@ func main() {
 		}
 	case "add":
 		if len(args) != 2 {
-			fmt.Println("ADD: Incorrect operands.")
+			fmt.Println("Incorrect operands.")
 			return
 		}
 		fileName := args[1]
@@ -40,7 +40,15 @@ func main() {
 			return
 		}
 	case "commit":
-		fmt.Println("The commit command is not implemented yet.")
+		if len(args) != 2 {
+			fmt.Println("Incorrect operands.")
+			return
+		}
+		message := args[2]
+		if _, err := repository.CreateCommit(rootPath, message); err != nil {
+			fmt.Println(err)
+			return
+		}
 
 	default:
 		fmt.Println("No command with that name exists.")
