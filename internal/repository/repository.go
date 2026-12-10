@@ -1,10 +1,26 @@
 package repository
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 )
+
+// checkInitialized verifies that the repository directory exists.
+func checkInitialized(root string) error {
+	info, err := os.Stat(filepath.Join(root, ".gitlet"))
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.New("Not in an initialized Gitlet directory.")
+	}
+	if err != nil {
+		return fmt.Errorf("check repository: %w", err)
+	}
+	if !info.IsDir() {
+		return errors.New("Not in an initialized Gitlet directory.")
+	}
+	return nil
+}
 
 // Read HEAD to retrieve current branch
 func currentBranch(root string) (string, error) {

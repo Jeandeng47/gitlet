@@ -9,16 +9,8 @@ import (
 
 func Add(root string, fileName string) error {
 	// 1. Check if repo is initialized
-	gitDir := filepath.Join(root, ".gitlet")
-	info, err := os.Stat(gitDir)
-	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("Not in an initialized Gitlet directory.")
-	}
-	if err != nil {
-		return fmt.Errorf("check repository: %w", err)
-	}
-	if !info.IsDir() {
-		return errors.New("Not in an initialized Gitlet directory.")
+	if err := checkInitialized(root); err != nil {
+		return err
 	}
 
 	// 2. Read current commit and stage
