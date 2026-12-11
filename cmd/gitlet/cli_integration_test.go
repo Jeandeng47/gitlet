@@ -185,6 +185,16 @@ func TestCLIIntegration(t *testing.T) {
 			{name: "CommitEmptyStage", args: []string{"commit", "message"}, want: "No changes added to the commit.", initialized: true},
 			{name: "LogExtraOperand", args: []string{"log", "extra"}, want: "Incorrect operands.", initialized: true, staged: true},
 			{name: "LogOutsideRepository", args: []string{"log"}, want: "Not in an initialized Gitlet directory."},
+			{name: "CheckoutMissingOperands", args: []string{"checkout"}, want: "Incorrect operands.", initialized: true},
+			{name: "CheckoutMissingFilename", args: []string{"checkout", "--"}, want: "Incorrect operands.", initialized: true},
+			{name: "CheckoutWrongSeparator", args: []string{"checkout", "wrong", "a.txt"}, want: "Incorrect operands.", initialized: true, staged: true},
+			{name: "CheckoutWrongCommitSeparator", args: []string{"checkout", "id", "wrong", "a.txt"}, want: "Incorrect operands.", initialized: true, staged: true},
+			{name: "CheckoutEmptyCommitID", args: []string{"checkout", "", "--", "a.txt"}, want: "Incorrect operands.", initialized: true},
+			{name: "CheckoutExtraOperand", args: []string{"checkout", "id", "--", "a.txt", "extra"}, want: "Incorrect operands.", initialized: true, staged: true},
+			{name: "CheckoutOutsideRepository", args: []string{"checkout", "--", "a.txt"}, want: "Not in an initialized Gitlet directory."},
+			{name: "CheckoutCommitOutsideRepository", args: []string{"checkout", "0000000000000000000000000000000000000000", "--", "a.txt"}, want: "Not in an initialized Gitlet directory."},
+			{name: "CheckoutMissingCommit", args: []string{"checkout", "0000000000000000000000000000000000000000", "--", "a.txt"}, want: "No commit with that id exists.", initialized: true, staged: true},
+			{name: "CheckoutFileAbsentFromHEAD", args: []string{"checkout", "--", "a.txt"}, want: "File does not exist in that commit.", initialized: true, staged: true},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -362,6 +372,78 @@ func TestCLIIntegration(t *testing.T) {
 		cli.run(t, want, "log")
 		if !reflect.DeepEqual(before, cli.snapshot(t)) {
 			t.Error("log changed repository or working files")
+		}
+	})
+
+	// Restore a modified or deleted file from HEAD without changing other state.
+	t.Run("CheckoutFromHEAD", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			deleted bool
+		}{
+			{"ModifiedFile", false},
+			{"DeletedFile", true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cli := newCLI(t)
+				cli.run(t, "", "init")
+				cli.write(t, "a.txt", "committed version\n")
+				cli.run(t, "", "add", "a.txt")
+				cli.run(t, "", "commit", "save a")
+
+				// Step 1: Stage a new version, then edit or delete the working file.
+				cli.write(t, "a.txt", "staged version\n")
+				cli.run(t, "", "add", "a.txt")
+				if tc.deleted {
+					if err := os.Remove(filepath.Join(cli.root, "a.txt")); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					cli.write(t, "a.txt", "working version\n")
+				}
+				cli.write(t, "other.txt", "keep this file\n")
+				before := cli.snapshot(t)
+
+				// Step 2: Only the selected working file should change.
+				cli.run(t, "", "checkout", "--", "a.txt")
+				before["a.txt"] = "committed version\n"
+				if !reflect.DeepEqual(before, cli.snapshot(t)) {
+					t.Error("checkout did not restore only a.txt or changed repository state")
+				}
+			})
+		}
+	})
+
+	// An explicit commit ID restores its version without moving the current branch.
+	t.Run("CheckoutFromOlderCommit", func(t *testing.T) {
+		cli := newCLI(t)
+		cli.run(t, "", "init")
+		initialID := cli.headID(t)
+		cli.write(t, "a.txt", "first version\n")
+		cli.run(t, "", "add", "a.txt")
+		cli.run(t, "", "commit", "first")
+		firstID := cli.headID(t)
+		cli.write(t, "a.txt", "second version\n")
+		cli.run(t, "", "add", "a.txt")
+		cli.run(t, "", "commit", "second")
+
+		// Step 1: Keep staged and working changes before restoring an older version.
+		cli.write(t, "a.txt", "staged version\n")
+		cli.run(t, "", "add", "a.txt")
+		cli.write(t, "a.txt", "working version\n")
+		cli.write(t, "other.txt", "keep this file\n")
+		before := cli.snapshot(t)
+		cli.run(t, "", "checkout", firstID, "--", "a.txt")
+		before["a.txt"] = "first version\n"
+		if !reflect.DeepEqual(before, cli.snapshot(t)) {
+			t.Error("checkout changed files or repository state beyond the selected file")
+		}
+
+		// Step 2: The initial commit has no a.txt; failure must change nothing.
+		before = cli.snapshot(t)
+		cli.run(t, "File does not exist in that commit.\n", "checkout", initialID, "--", "a.txt")
+		if !reflect.DeepEqual(before, cli.snapshot(t)) {
+			t.Error("failed checkout changed repository or working files")
 		}
 	})
 

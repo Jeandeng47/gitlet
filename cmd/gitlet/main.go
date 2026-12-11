@@ -66,6 +66,23 @@ func main() {
 		}
 		fmt.Print(output)
 
+	case "checkout":
+		var commitID, filename string
+		switch {
+		case len(args) == 3 && args[1] == "--":
+			filename = args[2]
+		case len(args) == 4 && args[2] == "--" && args[1] != "":
+			commitID = args[1]
+			filename = args[3]
+		default:
+			fmt.Println("Incorrect operands.")
+			return
+		}
+		if err := repository.CheckoutFile(rootPath, commitID, filename); err != nil {
+			fmt.Println(err)
+			return
+		}
+
 	default:
 		fmt.Println("No command with that name exists.")
 	}
