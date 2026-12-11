@@ -5,7 +5,51 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+// Resolve a full commit ID or a unique hexadecimal prefix.
+func resolveCommitId(root, prefix string) (string, error) {
+	if prefix == "" || len(prefix) > 40 || strings.Trim(prefix, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("No commit with that id exists.")
+	}
+	commitsDir := filepath.Join(root, ".gitlet", "commits")
+
+	// case full ID: check directly.
+	if len(prefix) == 40 {
+		info, err := os.Stat(filepath.Join(commitsDir, prefix))
+		if err == nil && info.Mode().IsRegular() {
+			return prefix, nil
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("Failed to read commit %s: %w", prefix, err)
+		}
+		return "", fmt.Errorf("No commit with that id exists.")
+	}
+
+	// case short prefix: must match exactly one saved commit.
+	entries, err := os.ReadDir(commitsDir)
+	if err != nil {
+		return "", fmt.Errorf("Failed to read commits directory: %w", err)
+	}
+	var matchedID string
+	for _, entry := range entries {
+		id := entry.Name()
+		if !entry.Type().IsRegular() || len(id) != 40 || !strings.HasPrefix(id, prefix) ||
+			strings.Trim(id, "0123456789abcdef") != "" {
+			continue
+		}
+		// prefix matches more than one id
+		if matchedID != "" {
+			return "", fmt.Errorf("Ambiguous commit id.")
+		}
+		matchedID = id
+	}
+	if matchedID == "" {
+		return "", fmt.Errorf("No commit with that id exists.")
+	}
+	return matchedID, nil
+}
 
 // An empty commit ID selects HEAD; otherwise use the specified full ID.
 func CheckoutFile(root string, commitID string, filename string) error {
@@ -22,7 +66,13 @@ func CheckoutFile(root string, commitID string, filename string) error {
 		}
 		commitID = headID
 	}
-	commit, err := loadCommit(root, commitID)
+
+	resolvedID, err := resolveCommitId(root, commitID)
+	if err != nil {
+		return err
+	}
+
+	commit, err := loadCommit(root, resolvedID)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("No commit with that id exists.")

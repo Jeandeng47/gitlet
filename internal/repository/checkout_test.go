@@ -9,6 +9,73 @@ import (
 	"testing"
 )
 
+// Resolve full IDs and unique prefixes; reject missing, invalid, and ambiguous IDs.
+func TestResolveCommitId(t *testing.T) {
+	root := setupTestRepository(t)
+	firstID := "ab1" + strings.Repeat("0", 37)
+	secondID := "ab2" + strings.Repeat("0", 37)
+	for _, id := range []string{firstID, secondID} {
+		writeTestFile(t, root, filepath.Join(".gitlet", "commits", id), "fixture")
+	}
+	// Directories and non-ID files must not count as matching commits.
+	directoryID := "ab1" + strings.Repeat("f", 37)
+	if err := os.Mkdir(filepath.Join(root, ".gitlet", "commits", directoryID), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, root, ".gitlet/commits/ab1-note", "not a commit")
+	writeTestFile(t, root, filepath.Join(".gitlet", "commits", "ab1"+strings.Repeat("g", 37)), "invalid ID")
+
+	for _, tc := range []struct {
+		name, prefix, wantID, wantError string
+	}{
+		{"full ID", firstID, firstID, ""},
+		{"unique odd-length prefix", "ab1", firstID, ""},
+
+		{"missing full ID", strings.Repeat("f", 40), "", "No commit with that id exists."},
+		{"missing prefix", "fff", "", "No commit with that id exists."},
+
+		{"ambiguous prefix", "ab", "", "Ambiguous commit id."},
+		{"empty prefix", "", "", "No commit with that id exists."},
+		{"invalid prefix", "../HEAD", "", "No commit with that id exists."},
+		{"prefix too long", strings.Repeat("a", 41), "", "No commit with that id exists."},
+		{"non-hexadecimal prefix", "abg", "", "No commit with that id exists."},
+
+		{"directory with full ID", directoryID, "", "No commit with that id exists."},
+		{"directory-only prefix", directoryID[:4], "", "No commit with that id exists."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, err := resolveCommitId(root, tc.prefix)
+			if id != tc.wantID {
+				t.Errorf("ID = %q, want %q", id, tc.wantID)
+			}
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatalf("resolveCommitId: %v", err)
+				}
+			} else if err == nil || err.Error() != tc.wantError {
+				t.Errorf("error = %v, want %q", err, tc.wantError)
+			}
+		})
+	}
+}
+
+// A unique short ID must restore the same file as its full commit ID.
+func TestCheckoutFileFromShortCommitId(t *testing.T) {
+	root := setupTestRepository(t)
+	stageTestFile(t, root, "a.txt", "saved version\n")
+	id, commit := mustCreateCommit(t, root, "saved")
+	// Choose a deterministic unique prefix, even if the first few digits collide.
+	length := 1
+	for strings.HasPrefix(commit.Parent, id[:length]) {
+		length++
+	}
+	writeTestFile(t, root, "a.txt", "working edit\n")
+	if err := CheckoutFile(root, id[:length], "a.txt"); err != nil {
+		t.Fatalf("CheckoutFile: %v", err)
+	}
+	assertTestFileContent(t, root, "a.txt", "saved version\n")
+}
+
 // Restore HEAD contents whether the working file was edited or deleted.
 func TestCheckoutFileFromHEAD(t *testing.T) {
 	for _, tc := range []struct {
