@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,6 +183,8 @@ func TestCLIIntegration(t *testing.T) {
 			{name: "CommitUnquotedMessage", args: []string{"commit", "first", "commit"}, want: "Incorrect operands.", initialized: true, staged: true},
 			{name: "CommitOutsideRepository", args: []string{"commit", "message"}, want: "Not in an initialized Gitlet directory."},
 			{name: "CommitEmptyStage", args: []string{"commit", "message"}, want: "No changes added to the commit.", initialized: true},
+			{name: "LogExtraOperand", args: []string{"log", "extra"}, want: "Incorrect operands.", initialized: true, staged: true},
+			{name: "LogOutsideRepository", args: []string{"log"}, want: "Not in an initialized Gitlet directory."},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -319,6 +322,46 @@ func TestCLIIntegration(t *testing.T) {
 		cli.assertEmptyStage(t)
 		if cli.read(t, firstPath) != firstBefore {
 			t.Error("second commit changed the first commit")
+		}
+	})
+
+	// Log must print the full history with authors and leave all files unchanged.
+	t.Run("LogHistory", func(t *testing.T) {
+		// Use the same timezone in the test process and the CLI subprocesses.
+		t.Setenv("TZ", "UTC")
+		cli := newCLI(t)
+		cli.run(t, "", "init")
+		initialID := cli.headID(t)
+		initial := cli.commit(t, initialID)
+
+		// Step 1: Create two commits through the real CLI.
+		cli.write(t, "a.txt", "A\n")
+		cli.run(t, "", "add", "a.txt")
+		cli.run(t, "", "commit", "first commit with spaces")
+		firstID := cli.headID(t)
+		first := cli.commit(t, firstID)
+		cli.write(t, "b.txt", "B\n")
+		cli.run(t, "", "add", "b.txt")
+		cli.run(t, "", "commit", "second commit")
+		secondID := cli.headID(t)
+		second := cli.commit(t, secondID)
+
+		// Step 2: Leave staged and working changes that log must not alter.
+		cli.write(t, "a.txt", "staged edit\n")
+		cli.run(t, "", "add", "a.txt")
+		cli.write(t, "a.txt", "working edit\n")
+		cli.write(t, "untracked.txt", "untracked\n")
+		before := cli.snapshot(t)
+
+		// Step 3: Compare exact output, including blank authors and final newlines.
+		entry := func(id string, commit repository.Commit) string {
+			date := commit.Timestamp.UTC().Format("Mon Jan 2 15:04:05 2006 -0700")
+			return fmt.Sprintf("===\ncommit %s\nAuthor: %s\nDate: %s\n%s\n\n", id, commit.Author, date, commit.Message)
+		}
+		want := entry(secondID, second) + entry(firstID, first) + entry(initialID, initial)
+		cli.run(t, want, "log")
+		if !reflect.DeepEqual(before, cli.snapshot(t)) {
+			t.Error("log changed repository or working files")
 		}
 	})
 
