@@ -39,6 +39,15 @@ func main() {
 			fmt.Println(err)
 			return
 		}
+	case "rm":
+		if len(args) != 2 || args[1] == "" {
+			fmt.Println("Incorrect operands.")
+			return
+		}
+		if err := repository.Remove(rootPath, args[1]); err != nil {
+			fmt.Println(err)
+			return
+		}
 	case "commit":
 		if len(args) == 1 {
 			fmt.Println("Please enter a commit message.")

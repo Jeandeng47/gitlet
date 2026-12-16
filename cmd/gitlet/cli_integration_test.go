@@ -3,6 +3,7 @@ package main_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,6 +78,13 @@ func (cli cliTest) assertFile(t *testing.T, name, want string) {
 	}
 }
 
+func (cli cliTest) assertMissingFile(t *testing.T, name string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(cli.root, name)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("%s: error = %v, want file not found", name, err)
+	}
+}
+
 // Read IDs from CLI output for later checkout commands.
 // Unit tests cover exact dates, authors, and entry formatting.
 func (cli cliTest) history(t *testing.T, messages ...string) []string {
@@ -140,4 +148,19 @@ func TestCLIIntegration(t *testing.T) {
 	if !reflect.DeepEqual(ids, finalIDs[1:]) {
 		t.Error("workflow changed earlier commit history")
 	}
+
+	// Step 6: Remove the tracked file and save the deletion in a new commit.
+	cli.expect(t, "", "rm", "a.txt")
+	cli.assertMissingFile(t, "a.txt")
+	cli.expect(t, "", "commit", "remove a.txt")
+	cli.expect(t, "File does not exist in that commit.\n", "checkout", "--", "a.txt")
+	cli.assertMissingFile(t, "a.txt")
+	removalIDs := cli.history(t, append([]string{"remove a.txt", "third commit with spaces"}, messages...)...)
+	if !reflect.DeepEqual(finalIDs, removalIDs[1:]) {
+		t.Error("removal changed earlier commit history")
+	}
+
+	// Step 7: Restore the file from its last version before the deletion.
+	cli.expect(t, "", "checkout", finalIDs[0], "--", "a.txt")
+	cli.assertFile(t, "a.txt", "third version\n")
 }
